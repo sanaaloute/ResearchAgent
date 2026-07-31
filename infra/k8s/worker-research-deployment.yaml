@@ -1,0 +1,60 @@
+# Celery worker for the `research` queue (LLM-heavy deep-research runs).
+# Stateless and safe to scale; throughput = replicas x --concurrency.
+# Autoscaling option: KEDA (https://keda.sh) with a Redis/Celery scaler on
+# queue length, or a custom-metrics HPA — left out intentionally to keep
+# these manifests dependency-free.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker-research
+  namespace: deepresearch
+  labels:
+    app: worker-research
+    app.kubernetes.io/part-of: deepresearch
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: worker-research
+  template:
+    metadata:
+      labels:
+        app: worker-research
+        app.kubernetes.io/part-of: deepresearch
+    spec:
+      containers:
+        - name: worker
+          image: registry.example.com/deepresearch/api:IMAGE_TAG
+          command:
+            - celery
+            - -A
+            - app.worker.celery_app:celery_app
+            - worker
+            - --loglevel=info
+            - --concurrency=2
+            - -Q
+            - research
+          envFrom:
+            - configMapRef:
+                name: deepresearch-config
+            - secretRef:
+                name: deepresearch-secrets
+          # Workers serve no HTTP. If you want a liveness signal, use an exec
+          # probe, e.g.:
+          #   livenessProbe:
+          #     exec:
+          #       command: ["celery", "-A", "app.worker.celery_app:celery_app",
+          #                 "inspect", "ping", "-d", "celery@$HOSTNAME"]
+          #     periodSeconds: 60
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi

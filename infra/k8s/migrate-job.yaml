@@ -1,0 +1,38 @@
+# One-off database migration job. Run BEFORE rolling out a new api/worker
+# image (same ordering as `docker compose --profile migrate up migrate`):
+#   kubectl -n deepresearch delete job migrate --ignore-not-found
+#   kubectl -n deepresearch apply -f infra/k8s/migrate-job.yaml
+#   kubectl -n deepresearch wait --for=condition=complete job/migrate --timeout=300s
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+  namespace: deepresearch
+  labels:
+    app: migrate
+    app.kubernetes.io/part-of: deepresearch
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app: migrate
+        app.kubernetes.io/part-of: deepresearch
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: registry.example.com/deepresearch/api:IMAGE_TAG
+          command: ["alembic", "-c", "api/alembic.ini", "upgrade", "head"]
+          envFrom:
+            - configMapRef:
+                name: deepresearch-config
+            - secretRef:
+                name: deepresearch-secrets
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi

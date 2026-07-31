@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: pip install -r backend/requirements.txt -r backend/api/requirements.txt
+      - name: Research-core tests
+        working-directory: backend
+        run: python -m pytest tests/ -q
+        env:
+          CHECKPOINTER_BACKEND: sqlite
+      - name: SaaS API tests
+        working-directory: backend/api
+        run: python -m pytest tests/ -q
+        env:
+          PYTHONPATH: ".:.."
+          API_DATABASE_URL: sqlite+aiosqlite:///./.ci_test.db
+          CELERY_TASK_ALWAYS_EAGER: "true"
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        working-directory: frontend
+        run: npm ci
+      - name: Lint
+        working-directory: frontend
+        run: npm run lint
+      - name: Test
+        working-directory: frontend
+        run: npm test
+      - name: Build
+        working-directory: frontend
+        run: npm run build
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Validate compose files (offline, no Docker)
+        run: |
+          pip install pyyaml
+          python backend/scripts/validate_compose.py
+      - name: Validate compose files
+        run: |
+          docker compose config -q

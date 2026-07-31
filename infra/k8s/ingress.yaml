@@ -1,0 +1,84 @@
+# Ingress for the API (SSE-friendly) and the web frontend.
+# Two Ingress resources on the same host so the SSE annotations
+# (buffering off, long read timeout) apply ONLY to API paths — ingress-nginx
+# merges same-host rules. Prerequisites: ingress-nginx controller; cert-manager
+# optional (uncomment the cert-manager annotation + tls blocks).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: deepresearch-api
+  namespace: deepresearch
+  labels:
+    app.kubernetes.io/part-of: deepresearch
+  annotations:
+    # SSE (research events, chat streaming): no response buffering and a long
+    # read timeout so connections stay open for the duration of a run.
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-body-size: 64m
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: nginx
+  # tls:
+  #   - hosts: [deepresearch.example.com]
+  #     secretName: deepresearch-tls
+  rules:
+    - host: deepresearch.example.com # replace with your domain
+      http:
+        paths:
+          - path: /api/
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port:
+                  number: 8000
+          - path: /health
+            pathType: Exact
+            backend:
+              service:
+                name: api
+                port:
+                  number: 8000
+          - path: /ready
+            pathType: Exact
+            backend:
+              service:
+                name: api
+                port:
+                  number: 8000
+          - path: /metrics
+            pathType: Exact
+            backend:
+              service:
+                name: api
+                port:
+                  number: 8000
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: deepresearch-web
+  namespace: deepresearch
+  labels:
+    app.kubernetes.io/part-of: deepresearch
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 64m
+    # cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: nginx
+  # tls:
+  #   - hosts: [deepresearch.example.com]
+  #     secretName: deepresearch-tls
+  rules:
+    - host: deepresearch.example.com # replace with your domain
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  number: 3000

@@ -1,0 +1,123 @@
+%%{init: {
+  'theme': 'base',
+  'themeVariables': {
+    'primaryColor': '#ffffff',
+    'primaryTextColor': '#000000',
+    'primaryBorderColor': '#333333',
+    'secondaryColor': '#ffffff',
+    'tertiaryColor': '#ffffff',
+    'lineColor': '#333333',
+    'fontFamily': 'sans-serif',
+    'clusterBkg': '#ffffff',
+    'clusterBorder': '#333333',
+    'titleColor': '#000000'
+  }
+}%%
+flowchart TD
+    classDef nodeStyle fill:#ffffff,stroke:#333333,stroke-width:2px,color:#000000
+    classDef startEnd fill:#ffffff,stroke:#000000,stroke-width:3px,color:#000000
+    classDef noteStyle fill:#f7f7f7,stroke:#333333,stroke-width:1px,color:#000000
+
+    class load_documents,chunk_documents,build_index,planner,research,merge_evidence,detect_conflicts,verify_citations,draft_report,verify_report,human_review,finalize,CLI,API,Service,CP,PG,SQLite,Note1,IDX,R1,R2,R3,S_question,S_documents_input,S_thread_id,S_documents,S_failed_sources,S_chunks,S_index_ready,S_subtasks,S_branch_results,S_merged_claims,S_citation_issues,S_quality_issues,S_revision_count,S_human_revision_count,S_report_claims,S_report_markdown,S_human_feedback,S_status,S_limitations,S_error,S_trace nodeStyle
+    class Start,End startEnd
+    class Note1 noteStyle
+
+    subgraph External["External Interfaces"]
+        CLI["CLI: python -m src.cli.main run"]
+        API["API: POST /runs"]
+        Service["runner.start_run()"]
+    end
+
+    subgraph Memory["Memory / Persistence (src/storage/checkpointer.py)"]
+        CP[(Checkpointer)]
+        PG[(PostgreSQL default)]
+        SQLite[(SQLite fallback)]
+        CP --> PG
+        CP --> SQLite
+        Note1["thread_id keyed<br/>JsonPlusSerializer + allowed_msgpack_modules<br/>Pydantic/Enum safe"]
+    end
+
+    subgraph State["GraphState (src/state/models.py)"]
+        S_question["question"]
+        S_documents_input["documents_input"]
+        S_thread_id["thread_id"]
+        S_documents["documents"]
+        S_failed_sources["failed_sources (reducer: add)"]
+        S_chunks["chunks"]
+        S_index_ready["index_ready"]
+        S_subtasks["subtasks"]
+        S_branch_results["branch_results (reducer: add)"]
+        S_merged_claims["merged_claims"]
+        S_citation_issues["citation_issues"]
+        S_quality_issues["quality_issues"]
+        S_revision_count["revision_count"]
+        S_human_revision_count["human_revision_count"]
+        S_report_claims["report_claims"]
+        S_report_markdown["report_markdown"]
+        S_human_feedback["human_feedback"]
+        S_status["status"]
+        S_limitations["limitations (reducer: merge_unique)"]
+        S_error["error"]
+        S_trace["trace (reducer: add)"]
+    end
+
+    subgraph Nodes["Nodes (src/nodes/)"]
+        load_documents["load_documents<br/>(UTF-8 Markdown + metadata)"]
+        chunk_documents["chunk_documents<br/>(heading-based chunks + char offsets)"]
+        build_index["build_index<br/>(BM25 + vector + reranker)"]
+        planner["planner<br/>(LLM subtasks 2-6, fallback 1)"]
+        research["research<br/>(parallel per subtask)"]
+        merge_evidence["merge_evidence<br/>(deduplicate by type+statement)"]
+        detect_conflicts["detect_conflicts<br/>(LLM groups conflicting claims)"]
+        verify_citations["verify_citations<br/>(deterministic substring check)"]
+        draft_report["draft_report<br/>(LLM writes claims with verified citations)"]
+        verify_report["verify_report<br/>(quality gate)"]
+        human_review["human_review<br/>(interrupt)"]
+        finalize["finalize<br/>(export report.md/json/run_trace.json)"]
+    end
+
+    subgraph IndexRegistry["Index Registry (src/retrieval/engine.py)"]
+        IDX[(IndexRegistry<br/>keyed by thread_id<br/>rebuild on process restart)]
+    end
+
+    subgraph Retry["Retry Configuration (src/config.py + src/llm.py)"]
+        R1["llm_max_retries: 2 (HTTP-level)"]
+        R2["invoke_json retries: 1 default<br/>research/draft_report: retries=2<br/>max 3 JSON parse attempts"]
+        R3["verify_report auto-revision: max 1<br/>revision_count guards loop"]
+    end
+
+    CLI --> Start
+    API --> Start
+    Service --> Start
+
+    Start((START)) --> load_documents
+    load_documents -->|"error == None"| chunk_documents
+    load_documents -->|"error != None (unrecoverable)"| finalize
+
+    chunk_documents --> build_index
+    build_index --> planner
+    planner -->|"fan_out_research<br/>Send per subtask<br/>parallel N branches"| research
+
+    research -->|"all branches complete<br/>reducer: operator.add"| merge_evidence
+    merge_evidence --> detect_conflicts
+    detect_conflicts --> verify_citations
+    verify_citations --> draft_report
+
+    draft_report -->|"error == None"| verify_report
+    draft_report -->|"error != None (LLM failure)"| finalize
+
+    verify_report -->|"quality OK"| human_review
+    verify_report -->|"issues AND revision_count < 1<br/>revision_count += 1<br/>goto draft_report"| draft_report
+    verify_report -->|"issues AND revision_count >= 1<br/>status = failed<br/>goto finalize"| finalize
+
+    human_review -->|"approve"| finalize
+    human_review -->|"reject<br/>revision_count reset to 0<br/>goto draft_report"| draft_report
+
+    finalize --> End((END))
+
+    CP -.->|"persists state by thread_id"| load_documents
+    CP -.->|"resumes human_review interrupt"| human_review
+    CP -.->|"rebuild index from chunks on restart"| build_index
+    IDX -.->|"in-process only"| build_index
+    IDX -.->|"get_or_rebuild on demand"| research
+

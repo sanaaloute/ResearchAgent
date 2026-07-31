@@ -1,0 +1,5 @@
+# Optional heavy dependencies.
+# Cross-encoder reranker (BAAI/bge-reranker-v2-m3). Only needed when
+# RERANKER_BACKEND=cross_encoder. The graph runs without it (falls back to
+# RRF order, logged as a limitation).
+sentence-transformers>=3.0

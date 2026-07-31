@@ -1,0 +1,50 @@
+.venv/
+venv/
+ENV/
+env/
+backend/.venv/
+
+.git/
+.gitignore
+
+.pytest_cache/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Data dirs / test code that should not be baked into the image.
+/.data/
+/backend/uploads/
+/backend/outputs/
+/backend/materials/
+/backend/api/tests/
+/backend/scripts/
+/backend/pytest.ini
+
+# Frontend dependencies and build output
+frontend/node_modules/
+frontend/.next/
+frontend/tsconfig.tsbuildinfo
+
+# Editor and IDE settings
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Secrets: never bake real env files into the image.
+.env
+.env.*
+!.env.example
+
+# Docker build files themselves.
+docker-compose.yml
+.dockerignore
+
+*.log
+*.sqlite3
+
+# OS files
+.DS_Store
+Thumbs.db

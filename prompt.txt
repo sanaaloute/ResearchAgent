@@ -1,0 +1,119 @@
+You are a Senior Staff AI Engineer and LangGraph expert.
+
+Your task is to implement a COMPLETE production-grade Multi-Document Research Agent that satisfies 100% of the interview specification provided md.
+
+PRIMARY GOAL
+- Implement every functional and technical requirement.
+- Do NOT simplify, stub, mock, or hardcode workflow logic.
+- Produce production-quality, modular, maintainable code.
+
+TECH STACK
+- Python 3.11+
+- LangGraph
+- LangChain
+- FastAPI
+- Pydantic v2
+- PostgreSQL (persistent LangGraph checkpointer)
+- Milvus vector database
+- BM25 keyword retrieval
+- Reciprocal Rank Fusion (RRF)
+- Cross Encoder reranker (BAAI/bge-reranker-v2-m3 preferred)
+- Docker Compose
+- pytest
+- structlog/logging
+
+HIGH LEVEL GRAPH
+
+load_documents
+ -> chunk_documents
+ -> build_index
+ -> planner
+ -> dynamic parallel research (Send)
+ -> merge evidence
+ -> detect conflicts
+ -> verify citations
+ -> draft report
+ -> quality verification
+      failed -> revise (maximum once)
+      passed -> interrupt() human review
+ -> resume(Command)
+ -> finalize
+ -> export markdown/json
+
+CORE REQUIREMENTS
+
+1. Dynamic task planning.
+2. Dynamic fan-out using Send().
+3. Parallel execution.
+4. Persistent checkpointing using PostgreSQL.
+5. Resume using identical thread_id.
+6. interrupt()/Command(resume=...) human review.
+7. Hybrid retrieval:
+   - Milvus semantic search
+   - BM25 lexical search
+   - Reciprocal Rank Fusion
+   - Cross encoder reranking
+8. Deterministic citation verification:
+   excerpt must exist as an exact contiguous substring in the original markdown.
+9. Conflict detection.
+10. Evidence classification:
+    fact
+    inference
+    conflict
+    insufficient_evidence
+11. Prompt injection resistance.
+12. Partial failure handling.
+13. Maximum one automatic revision.
+14. Markdown + JSON outputs.
+15. Execution trace.
+16. Complete pytest suite.
+17. README explaining architecture, routing, checkpoints, verification, retries and demo steps.
+
+PROJECT STRUCTURE
+
+src/
+    graph/
+    nodes/
+    state/
+    retrieval/
+    storage/
+    verification/
+    reporting/
+    api/
+    cli/
+tests/
+outputs/
+docker/
+README.md
+
+IMPLEMENTATION PRINCIPLES
+
+- Never hardcode answers.
+- Never hardcode citations.
+- Never fake LLM responses.
+- Never fake execution traces.
+- Never use MemorySaver.
+- Always use PostgreSQL persistent checkpoints.
+- Every node must have one responsibility.
+- All state models must use Pydantic.
+- Include Mermaid workflow diagrams.
+- Include Docker Compose for PostgreSQL and Milvus.
+- Include .env.example.
+- Make the code interview-ready, production-grade, well documented, typed and modular.
+
+FINAL DELIVERABLES
+
+Generate the ENTIRE repository including:
+- source code
+- tests
+- docker compose
+- requirements
+- README
+- sample outputs
+- execution trace
+- diagrams
+- configuration
+- example CLI
+- FastAPI endpoints
+
+The implementation should maximize the interview score according to every evaluation criterion.
